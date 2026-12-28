@@ -43,11 +43,15 @@ let w = n;
 // Walk backwards. `end` is the index of the LF that ends the current line.
 let end = n - 1;
 let h = 0x811c9dc5 | 0;
+// i runs down to -1, where the start of the file acts as the LF before the
+// first line; the bounds check sits only on the LF path, not per byte.
 for (let i = n - 2; i >= -1; i--) {
-  const b = i >= 0 ? buf[i] : 10;
-  if (b !== 10) {
-    h = Math.imul(h ^ b, 0x01000193);
-    continue;
+  if (i >= 0) {
+    const b = buf[i];
+    if (b !== 10) {
+      h = Math.imul(h ^ b, 0x01000193);
+      continue;
+    }
   }
   // Line is buf[i+1 .. end-1].
   const start = i + 1;
