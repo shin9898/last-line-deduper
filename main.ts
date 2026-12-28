@@ -70,12 +70,22 @@ for (let i = n - 2; i >= -1; i--) {
       tLen[slot] = len;
       break;
     }
-    if (
-      tHash[slot] === x &&
-      tLen[slot] === len &&
-      buf.compare(buf, p - 1, p - 1 + len, start, end) === 0
-    ) {
-      break;
+    if (tHash[slot] === x && tLen[slot] === len) {
+      // Equal only when every byte is equal. Short lines (most of them) are
+      // compared inline; a native call costs more than the loop there.
+      const q = p - 1;
+      let same = true;
+      if (len < 48) {
+        for (let k = 0; k < len; k++) {
+          if (buf[q + k] !== buf[start + k]) {
+            same = false;
+            break;
+          }
+        }
+      } else {
+        same = buf.compare(buf, q, q + len, start, end) === 0;
+      }
+      if (same) break;
     }
     slot = (slot + 1) & mask;
   }
