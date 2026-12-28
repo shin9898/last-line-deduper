@@ -6,7 +6,10 @@
 // end to the start, hash each line while walking, and look it up in an
 // open-addressing table of (hash, start, length). A line not yet seen is the
 // line's last occurrence, so it is kept. Kept lines are found in reverse
-// output order; they are recorded and then copied into the output buffer.
+// output order, so each one is moved (memmove) to just before the previously
+// kept line at the end of the same buffer: the output is the buffer's tail and
+// no second buffer is allocated. The table points at the moved copy, which
+// stays put because later moves only write below it.
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -34,10 +37,8 @@ const tHash = new Int32Array(cap);
 const tPos = new Int32Array(cap); // start + 1; 0 means empty
 const tLen = new Int32Array(cap);
 
-const keptStart = new Int32Array(maxLines + 1);
-const keptLen = new Int32Array(maxLines + 1);
-let kept = 0;
-let outBytes = 0;
+// w is where the output (the buffer's tail) begins; it only moves down.
+let w = n;
 
 // Walk backwards. `end` is the index of the LF that ends the current line.
 let end = n - 1;
@@ -59,13 +60,14 @@ for (let i = n - 2; i >= -1; i--) {
   for (;;) {
     const p = tPos[slot];
     if (p === 0) {
-      tPos[slot] = start + 1;
+      // Move the line and its LF to [w - len - 1, w). w >= end + 1, so the
+      // move never overwrites bytes not yet walked.
+      const dst = w - len - 1;
+      if (dst !== start) buf.copyWithin(dst, start, end + 1);
+      w = dst;
+      tPos[slot] = dst + 1;
       tHash[slot] = x;
       tLen[slot] = len;
-      keptStart[kept] = start;
-      keptLen[kept] = len;
-      kept++;
-      outBytes += len + 1;
       break;
     }
     if (
@@ -81,12 +83,4 @@ for (let i = n - 2; i >= -1; i--) {
   h = 0x811c9dc5 | 0;
 }
 
-const out = Buffer.allocUnsafe(outBytes);
-let w = 0;
-for (let k = kept - 1; k >= 0; k--) {
-  const s = keptStart[k];
-  const l = keptLen[k];
-  buf.copy(out, w, s, s + l + 1);
-  w += l + 1;
-}
-writeFileSync(outDir + "/" + id + ".out", out);
+writeFileSync(outDir + "/" + id + ".out", buf.subarray(w));
